@@ -6,6 +6,7 @@ import json
 import os
 import signal
 import subprocess
+import time
 
 
 CODEX = "/opt/homebrew/bin/codex"
@@ -68,9 +69,29 @@ def read_windows():
     return windows
 
 
+def valid_reset(reset):
+    return type(reset) is int and 0 < reset < 253402214400
+
+
+def countdown(reset, now, weekly=False):
+    if not valid_reset(reset):
+        return ""
+
+    minutes = max(0, (reset - now + 59) // 60)
+    hours, minutes = divmod(minutes, 60)
+    if weekly and hours >= 24:
+        days, hours = divmod(hours, 24)
+        return f" {days}d{hours}h"
+    if weekly and hours:
+        return f" {hours}h"
+    if hours:
+        return f" {hours}h{minutes}m"
+    return f" {minutes}m"
+
+
 def popup_label(title, percent, reset):
     label = f"{title}: {percent}"
-    if type(reset) is int and 0 < reset < 253402214400:
+    if valid_reset(reset):
         local = datetime.datetime.fromtimestamp(reset)
         label += f"  ·  Resets {local:%a %H:%M}"
     return label
@@ -90,8 +111,11 @@ def main():
     else:
         short, short_reset = windows.get(300, ("—", None))
         weekly, weekly_reset = windows.get(10080, ("—", None))
+        now = int(time.time())
+        short_label = short + countdown(short_reset, now)
+        weekly_label = weekly + countdown(weekly_reset, now, weekly=True)
         changes = [
-            "--set", ITEM, f"label={short} │ {weekly}", f"label.color={normal}",
+            "--set", ITEM, f"label={short_label} │ {weekly_label}", f"label.color={normal}",
             "--set", f"{ITEM}.short", f"label={popup_label('5-hour', short, short_reset)}",
             f"label.color={normal if 300 in windows else muted}",
             "--set", f"{ITEM}.weekly", f"label={popup_label('Weekly', weekly, weekly_reset)}",
